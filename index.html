@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Learn Claude Code -- 交互式可视化</title>
+<style>
+:root {
+  --bg: #0d1117; --card: #161b22; --border: #30363d;
+  --blue: #4a9eff; --green: #3fb950; --yellow: #d29922;
+  --red: #f85149; --text: #e6edf3; --muted: #8b949e;
+  --sidebar-width: 240px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+#topbar { height:48px; background:var(--card); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 20px; flex-shrink:0; gap:12px; }
+.logo { width:28px; height:28px; background:linear-gradient(135deg,#4a9eff,#7c4dff); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:bold; color:#fff; }
+#topbar h1 { font-size:15px; font-weight:600; }
+.version { font-size:11px; color:var(--muted); margin-left:auto; }
+#main { display:flex; flex:1; overflow:hidden; }
+#sidebar { width:var(--sidebar-width); background:var(--card); border-right:1px solid var(--border); overflow-y:auto; flex-shrink:0; }
+#sidebar::-webkit-scrollbar { width:4px; }
+#sidebar::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+.nav-section-title { font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); padding:16px 16px 6px; }
+.nav-item { display:flex; align-items:center; gap:10px; padding:8px 16px; cursor:pointer; border-left:2px solid transparent; transition:all .15s; font-size:13px; }
+.nav-item:hover { background:rgba(74,158,255,.08); color:var(--blue); }
+.nav-item.active { background:rgba(74,158,255,.12); border-left-color:var(--blue); color:var(--blue); }
+.lesson-num { font-size:10px; color:var(--muted); font-family:monospace; min-width:28px; }
+.nav-item.active .lesson-num { color:var(--blue); }
+#content { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+#lesson-area { flex:1; overflow-y:auto; padding:24px; }
+#lesson-area::-webkit-scrollbar { width:6px; }
+#lesson-area::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+.lesson-header { margin-bottom:20px; }
+.lesson-tag { font-size:11px; color:var(--muted); font-family:monospace; margin-bottom:4px; }
+.lesson-header h2 { font-size:22px; font-weight:700; margin-bottom:8px; }
+.aphorism { font-size:13px; color:var(--muted); font-style:italic; padding-left:12px; border-left:2px solid var(--border); }
+.viz-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:16px; min-height:260px; }
+.viz-card-title { font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin-bottom:16px; }
+.node { background:#1e2632; border:1px solid var(--border); border-radius:8px; padding:10px 16px; font-size:13px; font-weight:600; text-align:center; transition:all .3s; }
+.node.active { border-color:var(--blue); box-shadow:0 0 20px rgba(74,158,255,.4); color:var(--blue); }
+.node.success { border-color:var(--green); box-shadow:0 0 16px rgba(63,185,80,.35); color:var(--green); }
+.node.warn { border-color:var(--yellow); box-shadow:0 0 16px rgba(210,153,34,.35); color:var(--yellow); }
+.arr-line { flex:1; height:2px; background:var(--border); position:relative; overflow:hidden; }
+.pulse { position:absolute; width:30px; height:2px; background:linear-gradient(90deg,transparent,var(--blue),transparent); top:0; }
+@keyframes pL { 0%{left:-30px} 100%{left:100%} }
+.arr-line.go .pulse { animation:pL .8s linear forwards; }
+.arr-line.go + .arr-head { border-left-color:var(--blue); }
+.arr-head { width:0; height:0; border-top:5px solid transparent; border-bottom:5px solid transparent; border-left:8px solid var(--border); transition:border-left-color .3s; }
+.msg-panel { background:#010409; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:'Courier New',monospace; font-size:11px; min-height:70px; max-height:180px; overflow-y:auto; }
+.mi { padding:3px 6px; border-radius:4px; margin-bottom:2px; color:var(--muted); }
+.mi.new { background:rgba(74,158,255,.1); color:var(--text); animation:fi .3s; }
+.mr { color:var(--blue); } .mt { color:var(--yellow); } .ms { color:var(--green); }
+@keyframes fi { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
+.tk-wrap { margin:8px 0; }
+.tk-label { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:4px; }
+.tk-bg { height:8px; background:#1e2632; border-radius:4px; overflow:hidden; border:1px solid var(--border); }
+.tk-fill { height:100%; border-radius:4px; transition:width .5s,background .3s; background:var(--blue); }
+.tk-fill.warn { background:var(--yellow); }
+.tk-fill.danger { background:var(--red); }
+.badge { display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; }
+.bb { background:rgba(74,158,255,.15); color:var(--blue); border:1px solid rgba(74,158,255,.3); }
+.bg { background:rgba(63,185,80,.15); color:var(--green); border:1px solid rgba(63,185,80,.3); }
+.by { background:rgba(210,153,34,.15); color:var(--yellow); border:1px solid rgba(210,153,34,.3); }
+.br { background:rgba(248,81,73,.15); color:var(--red); border:1px solid rgba(248,81,73,.3); }
+.code-card { background:#010409; border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:16px; }
+.code-title { background:var(--card); border-bottom:1px solid var(--border); padding:6px 12px; font-size:11px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+.cdot { width:8px; height:8px; border-radius:50%; }
+pre { padding:14px; font-family:'Courier New',monospace; font-size:12px; line-height:1.6; overflow-x:auto; color:#c9d1d9; }
+#statusbar { height:56px; background:var(--card); border-top:1px solid var(--border); display:flex; align-items:center; padding:0 20px; gap:12px; flex-shrink:0; }
+.btn { background:#21262d; border:1px solid var(--border); color:var(--text); padding:6px 14px; border-radius:6px; cursor:pointer; font-size:13px; transition:all .15s; white-space:nowrap; }
+.btn:hover { border-color:var(--blue); color:var(--blue); }
+.btn:disabled { opacity:.4; cursor:not-allowed; }
+.btn.pri { background:rgba(74,158,255,.15); border-color:var(--blue); color:var(--blue); }
+.btn.pri:hover { background:rgba(74,158,255,.25); }
+#step-info { flex:1; font-size:13px; padding:0 8px; }
+#step-desc { color:var(--text); }
+#step-cnt { font-size:12px; color:var(--muted); font-family:monospace; white-space:nowrap; }
+.dg4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:8px; }
+.fr { display:flex; align-items:center; gap:12px; }
+.fc { display:flex; flex-direction:column; gap:8px; }
+.fcc { justify-content:center; }
+.f1 { flex:1; }
+.fsm-wrap { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.fsm-n { padding:8px 14px; border:2px solid var(--border); border-radius:24px; font-size:13px; font-weight:600; transition:all .3s; }
+.fsm-n.active { border-color:var(--blue); box-shadow:0 0 16px rgba(74,158,255,.4); color:var(--blue); }
+.fsm-n.ok { border-color:var(--green); box-shadow:0 0 16px rgba(63,185,80,.35); color:var(--green); }
+.todo-panel { background:#010409; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:monospace; font-size:12px; }
+.ti { padding:4px 6px; border-radius:4px; margin-bottom:3px; display:flex; align-items:center; gap:8px; transition:all .3s; }
+.si { font-size:14px; min-width:18px; }
+.ti.p { color:var(--muted); }
+.ti.i { color:var(--yellow); background:rgba(210,153,34,.1); }
+.ti.d { color:var(--green); background:rgba(63,185,80,.1); }
+.tt { position:relative; height:44px; background:#010409; border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:6px; }
+.tl { position:absolute; left:8px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--muted); width:60px; }
+.tbg { position:absolute; left:72px; top:8px; right:8px; height:28px; background:#1e2632; border-radius:4px; overflow:hidden; }
+.tb { position:absolute; height:100%; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:600; }
+.tb.main { background:rgba(74,158,255,.4); color:var(--blue); border:1px solid rgba(74,158,255,.6); }
+.tb.bgb { background:rgba(210,153,34,.4); color:var(--yellow); border:1px solid rgba(210,153,34,.6); }
+.tb.ntf { background:rgba(63,185,80,.4); color:var(--green); border:1px solid rgba(63,185,80,.6); }
+.two-col { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.ev-stream { background:#010409; border:1px solid var(--border); border-radius:8px; padding:8px; font-family:monospace; font-size:11px; height:100px; overflow-y:auto; }
+.ev { padding:2px 4px; animation:fi .3s; }
+.ev-ts { color:var(--muted); margin-right:6px; }
+.ev-tp { color:var(--blue); margin-right:6px; }
+@media(max-width:700px){ #sidebar{width:48px} .lesson-name{display:none} .dg4{grid-template-columns:repeat(2,1fr)} .two-col{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div id="topbar">
+  <div class="logo">C</div>
+  <h1>Learn Claude Code &mdash; 交互式可视化</h1>
+  <span class="version">v1.0 &middot; 12 课</span>
+</div>
+<div id="main">
+  <nav id="sidebar"></nav>
+  <div id="content">
+    <div id="lesson-area"></div>
+    <div id="statusbar">
+      <button class="btn" id="bp">&#9664; 上一步</button>
+      <button class="btn pri" id="bn">下一步 &#9654;</button>
+      <button class="btn" id="ba">自动播放</button>
+      <button class="btn" id="bz">重置</button>
+      <div id="step-info"><span id="step-desc">选择一个课程开始</span></div>
+      <div id="step-cnt"></div>
+    </div>
+  </div>
+</div>
+<script>
+var LS=[
+  {id:'s01',title:'Agent Loop',aph:'一切开始于循环：感知 → 思考 → 行动，直到任务完成。',file:'agent_loop.py',
+   code:'<span style="color:#6e7681"># agent loop 核心结构</span>\n<span style="color:#ff7b72">while</span> <span style="color:#d2a8ff">True</span>:\n    response = llm.complete(messages)\n    <span style="color:#ff7b72">if</span> response.stop_reason == <span style="color:#a5d6ff">"end_turn"</span>:\n        <span style="color:#ff7b72">break</span>\n    <span style="color:#ff7b72">for</span> block <span style="color:#ff7b72">in</span> response.content:\n        <span style="color:#ff7b72">if</span> block.type == <span style="color:#a5d6ff">"tool_use"</span>:\n            result = tools[block.name](block.input)\n            messages.append(tool_result(result))'},
+  {id:'s02',title:'Tool Use',aph:'工具是 LLM 的手：通过结构化的 JSON 参数调用外部能力。',file:'tools.py',
+   code:'TOOL_HANDLERS = {\n    <span style="color:#a5d6ff">"read_file"</span>:  handle_read_file,\n    <span style="color:#a5d6ff">"write_file"</span>: handle_write_file,\n    <span style="color:#a5d6ff">"bash"</span>:       handle_bash,\n    <span style="color:#a5d6ff">"search"</span>:     handle_search,\n}\n<span style="color:#ff7b72">def</span> <span style="color:#d2a8ff">dispatch</span>(block):\n    handler = TOOL_HANDLERS[block.name]\n    <span style="color:#ff7b72">return</span> handler(block.input)'},
+  {id:'s03',title:'TodoWrite',aph:'外化记忆：将计划写入工具，而不是依赖上下文窗口。',file:'todo_manager.py',
+   code:'<span style="color:#6e7681"># nag reminder 注入逻辑</span>\n<span style="color:#ff7b72">if</span> rounds_since_update &gt; <span style="color:#79c0ff">3</span>:\n    system += <span style="color:#a5d6ff">"""\\n  REMINDER: Update your todos.\\n"""</span>\n\ntodos.write([\n    {<span style="color:#a5d6ff">"id"</span>: <span style="color:#a5d6ff">"t1"</span>, <span style="color:#a5d6ff">"status"</span>: <span style="color:#a5d6ff">"completed"</span>},\n    {<span style="color:#a5d6ff">"id"</span>: <span style="color:#a5d6ff">"t2"</span>, <span style="color:#a5d6ff">"status"</span>: <span style="color:#a5d6ff">"in_progress"</span>},\n])'},
+  {id:'s04',title:'Subagent',aph:'子代理是干净的大脑：空的 messages=[] 避免上下文污染。',file:'subagent.py',
+   code:'<span style="color:#6e7681"># 父代理调用子代理</span>\nresult = Task(\n    description=<span style="color:#a5d6ff">"分析 src/ 目录结构"</span>,\n    prompt=<span style="color:#a5d6ff">"列出所有模块及职责"</span>,\n)\n<span style="color:#6e7681"># child_messages = []  &lt;- 关键：从零开始</span>\n<span style="color:#6e7681"># 完成后只返回 summary</span>'},
+  {id:'s05',title:'Skill Loading',aph:'技能按需加载：两层架构分离声明与实现，节省 token。',file:'skill_loader.py',
+   code:'<span style="color:#6e7681"># Layer 1: 系统提示中的简短声明</span>\nsystem_prompt += <span style="color:#a5d6ff">"pdf: 处理PDF -&gt; 输入 /pdf 加载"</span>\n\n<span style="color:#6e7681"># Layer 2: 用户触发后注入完整技能</span>\n<span style="color:#ff7b72">if</span> <span style="color:#a5d6ff">"/pdf"</span> <span style="color:#ff7b72">in</span> user_message:\n    content = read(<span style="color:#a5d6ff">"skills/pdf/SKILL.md"</span>)\n    inject_as_tool_result(content)'},
+  {id:'s06',title:'Context Compact',aph:'上下文是有限资源：三层策略按需压缩，保持关键信息。',file:'context_compact.py',
+   code:'<span style="color:#6e7681"># L1: 替换旧 tool_result 为占位符</span>\n<span style="color:#ff7b72">for</span> msg <span style="color:#ff7b72">in</span> messages[:-<span style="color:#79c0ff">10</span>]:\n    <span style="color:#ff7b72">if</span> msg.role == <span style="color:#a5d6ff">"tool_result"</span>:\n        msg.content = <span style="color:#a5d6ff">"[compacted]"</span>\n\n<span style="color:#6e7681"># L2: token 超阈值整体压缩</span>\n<span style="color:#ff7b72">if</span> token_count &gt; THRESHOLD:\n    messages = compact(messages)'},
+  {id:'s07',title:'Task System',aph:'任务文件是持久化大脑：状态和依赖存在文件系统，不在内存。',file:'task_system.py',
+   code:'<span style="color:#6e7681"># .tasks/ 文件结构</span>\n{\n  <span style="color:#a5d6ff">"id"</span>: <span style="color:#a5d6ff">"task-001"</span>,\n  <span style="color:#a5d6ff">"status"</span>: <span style="color:#a5d6ff">"pending"</span>,\n  <span style="color:#a5d6ff">"deps"</span>: [<span style="color:#a5d6ff">"task-000"</span>],\n}\n\n<span style="color:#6e7681"># 依赖完成后自动解锁</span>\n<span style="color:#ff7b72">if</span> all(t.done <span style="color:#ff7b72">for</span> t <span style="color:#ff7b72">in</span> deps):\n    task.status = <span style="color:#a5d6ff">"available"</span>'},
+  {id:'s08',title:'Background Tasks',aph:'并发不阻塞：主线程继续工作，后台任务完成时通知。',file:'background_tasks.py',
+   code:'<span style="color:#6e7681"># 非阻塞后台任务</span>\ntask_id = spawn_background(\n    fn=run_tests, notify=<span style="color:#d2a8ff">True</span>\n)\n<span style="color:#6e7681"># 主线程继续工作</span>\ncontinue_working()\n\n<span style="color:#ff7b72">def</span> <span style="color:#d2a8ff">on_complete</span>(result):\n    notification_queue.push({\n        <span style="color:#a5d6ff">"task_id"</span>: task_id,\n        <span style="color:#a5d6ff">"status"</span>: <span style="color:#a5d6ff">"done"</span>\n    })'},
+  {id:'s09',title:'Agent Teams',aph:'团队通过 JSONL 邮箱通信：异步、持久化、无锁。',file:'agent_teams.py',
+   code:'<span style="color:#6e7681"># 发送消息到邮箱</span>\nmailbox = Path(<span style="color:#a5d6ff">".mailboxes/bob.jsonl"</span>)\nmailbox.write_line(json.dumps({\n    <span style="color:#a5d6ff">"from"</span>: <span style="color:#a5d6ff">"alice"</span>,\n    <span style="color:#a5d6ff">"type"</span>: <span style="color:#a5d6ff">"task_request"</span>,\n    <span style="color:#a5d6ff">"payload"</span>: {<span style="color:#a5d6ff">"task"</span>: <span style="color:#a5d6ff">"分析日志"</span>}\n}))\nmessages = mailbox.read_all()'},
+  {id:'s10',title:'Team Protocols',aph:'协议防止混乱：FSM 定义状态转移，request_id 追踪请求。',file:'team_protocols.py',
+   code:'SHUTDOWN_FSM = {\n    <span style="color:#a5d6ff">"pending"</span>:  [<span style="color:#a5d6ff">"approved"</span>, <span style="color:#a5d6ff">"rejected"</span>],\n    <span style="color:#a5d6ff">"approved"</span>: [<span style="color:#a5d6ff">"complete"</span>],\n}\nPLAN_FSM = {\n    <span style="color:#a5d6ff">"draft"</span>:     [<span style="color:#a5d6ff">"submitted"</span>],\n    <span style="color:#a5d6ff">"submitted"</span>: [<span style="color:#a5d6ff">"approved"</span>, <span style="color:#a5d6ff">"rejected"</span>],\n    <span style="color:#a5d6ff">"approved"</span>:  [<span style="color:#a5d6ff">"executing"</span>],\n}'},
+  {id:'s11',title:'Autonomous Agents',aph:'自主代理：IDLE 扫描看板，WORK 执行任务，循环往复。',file:'autonomous_agent.py',
+   code:'<span style="color:#ff7b72">while</span> <span style="color:#d2a8ff">True</span>:\n    <span style="color:#6e7681"># IDLE: 扫描看板</span>\n    available = kanban.get_available()\n    <span style="color:#ff7b72">if</span> available:\n        task = kanban.claim(available[<span style="color:#79c0ff">0</span>])\n        <span style="color:#6e7681"># WORK: 执行任务</span>\n        result = execute(task)\n        kanban.complete(task.id, result)\n    <span style="color:#ff7b72">else</span>:\n        sleep(<span style="color:#79c0ff">5</span>)'},
+  {id:'s12',title:'Worktree Isolation',aph:'隔离是稳定的基础：每个任务有独立的 worktree，互不干扰。',file:'worktree_isolation.py',
+   code:'task = tasks.get(<span style="color:#a5d6ff">"task-001"</span>)\nworktree = git.worktree.add(\n    path=<span style="color:#a5d6ff">".worktrees/task-001"</span>,\n    branch=<span style="color:#a5d6ff">"task/task-001"</span>\n)\nevents.append({\n    <span style="color:#a5d6ff">"type"</span>: <span style="color:#a5d6ff">"worktree_bound"</span>,\n    <span style="color:#a5d6ff">"task_id"</span>: task.id,\n    <span style="color:#a5d6ff">"worktree"</span>: worktree.path\n})'},
+];
+
+var ST={
+  s01:['用户发送 prompt，进入 Agent Loop','LLM 接收 messages[]，开始推理','LLM 输出 tool_use，决定调用工具','Tool 执行，结果通过 tool_result 回流','结果追加到 messages[]，继续循环','LLM 输出 end_turn，任务完成'],
+  s02:['LLM 接收请求，决定调用哪个工具','tool_use 携带 name 和 input 参数','dispatch() 查 TOOL_HANDLERS，路由到 read_file','工具执行，返回结果','tool_result 追加到 messages[]，LLM 继续'],
+  s03:['Agent 创建 TodoWrite 列表，三个任务','任务 1 标记为 in_progress','连续 3 轮未更新 Todo','nag reminder 注入 system prompt，提醒更新','任务 1 标记为 completed','任务 2 标记为 in_progress'],
+  s04:['父代理决定调用 Task（子代理）','子代理初始化：messages=[]，空白上下文','子代理独立工作，不共享父代理上下文','子代理完成任务，输出 summary','父代理接收 summary，子代理上下文销毁'],
+  s05:['Layer 1：技能目录常驻 system prompt（简短声明）','用户输入 /pdf，触发技能加载','读取 skills/pdf/SKILL.md 完整内容（约 2000 token）','内容通过 tool_result 注入当前上下文','Token 消耗：基础 160 + 技能 2000 = 2160'],
+  s06:['messages[] 正常累积，token 增长','L1 压缩：旧 tool_result 替换为占位符','token 从 2800 减少到 1200','继续工作，token 再次增长超过阈值','L2 压缩触发：整体压缩为 2 条消息','L3 压缩：Agent 主动触发，段落结束时执行'],
+  s07:['创建任务 A 和任务 B（B 依赖 A）','任务 B 显示为 blocked，等待任务 A 完成','任务 A 开始执行，状态变为 in_progress','任务 A 完成，依赖链断开','任务 B 自动解锁，状态变为 available'],
+  s08:['主线程开始工作','主线程 spawn 后台测试任务（非阻塞）','主线程继续工作，后台任务并行运行','后台任务完成，生成通知','通知飞入主线程，主线程处理结果'],
+  s09:['Lead、Alice、Bob 三个代理就绪','Lead 发送任务给 Alice','Alice 接收任务，写入 bob.jsonl 请求协作','Bob 读取邮箱，开始执行子任务','Bob 完成，回写结果到 alice.jsonl'],
+  s10:['Shutdown FSM 初始化，状态：pending','发起 shutdown 请求，携带 request_id','审批者收到请求，进入决策','FSM 转移：pending 到 approved','Plan FSM：draft 到 submitted 到 approved'],
+  s11:['自主代理初始化，进入 IDLE 阶段','IDLE：每 5s 扫描任务看板','发现可用任务，自动认领（claim）','WORK：执行任务，提交结果','任务完成，返回 IDLE，等待下一个任务'],
+  s12:['任务系统创建 task-001，状态 pending','为 task-001 创建独立 worktree','任务与 worktree 绑定，写入 events.jsonl','在隔离 worktree 中执行任务','任务完成，worktree 合并并归档'],
+};
+
+var curL=null, curS=0, autoT=null;
+
+function g(id){return document.getElementById(id);}
+
+function mkNode(html,cls){
+  var d=document.createElement('div');
+  d.className='node'+(cls?' '+cls:'');
+  d.innerHTML=html;
+  return d;
+}
+function mkBadge(t,c){var s=document.createElement('span');s.className='badge '+c;s.textContent=t;return s;}
+
+function addMsg(panel,role,text,isNew){
+  var d=document.createElement('div');
+  d.className='mi'+(isNew?' new':'');
+  var r=document.createElement('span');
+  r.className=role==='user'?'mr':role==='tool_result'?'ms':'mt';
+  r.textContent='['+role+'] ';
+  d.appendChild(r);
+  d.appendChild(document.createTextNode(text));
+  panel.appendChild(d);
+}
+
+function renderNav(){
+  var nav=g('sidebar');
+  nav.innerHTML='';
+  var t=document.createElement('div');
+  t.className='nav-section-title';t.textContent='课程列表';
+  nav.appendChild(t);
+  LS.forEach(function(l){
+    var item=document.createElement('div');
+    item.className='nav-item'; item.dataset.id=l.id;
+    item.onclick=function(){selectL(l.id);};
+    var num=document.createElement('span');num.className='lesson-num';num.textContent=l.id.toUpperCase();
+    var name=document.createElement('span');name.className='lesson-name';name.textContent=l.title;
+    item.appendChild(num);item.appendChild(name);
+    nav.appendChild(item);
+  });
+}
+
+function selectL(id){
+  if(autoT){clearInterval(autoT);autoT=null;g('ba').textContent='自动播放';}
+  curL=id; curS=0;
+  document.querySelectorAll('.nav-item').forEach(function(e){e.classList.toggle('active',e.dataset.id===id);});
+  var l=LS.find(function(x){return x.id===id;});
+  renderShell(l);
+  renderStep(0);
+}
+
+function renderShell(l){
+  var area=g('lesson-area');
+  area.innerHTML='';
+  var hdr=document.createElement('div');hdr.className='lesson-header';
+  var tag=document.createElement('div');tag.className='lesson-tag';tag.textContent=l.id.toUpperCase()+' / '+l.file;
+  var h2=document.createElement('h2');h2.textContent=l.title;
+  var aph=document.createElement('div');aph.className='aphorism';aph.textContent=l.aph;
+  hdr.appendChild(tag);hdr.appendChild(h2);hdr.appendChild(aph);
+  area.appendChild(hdr);
+
+  var card=document.createElement('div');card.className='viz-card';
+  var ct=document.createElement('div');ct.className='viz-card-title';ct.textContent='可视化';
+  var inner=document.createElement('div');inner.id='viz-inner';
+  card.appendChild(ct);card.appendChild(inner);
+  area.appendChild(card);
+
+  var cc=document.createElement('div');cc.className='code-card';
+  var ctt=document.createElement('div');ctt.className='code-title';
+  ['#ff7b72','#d29922','#3fb950'].forEach(function(c){var d=document.createElement('div');d.className='cdot';d.style.background=c;ctt.appendChild(d);});
+  var fn=document.createElement('span');fn.style.marginLeft='4px';fn.textContent=l.file;ctt.appendChild(fn);
+  var pre=document.createElement('pre');var code=document.createElement('code');code.innerHTML=l.code;pre.appendChild(code);
+  cc.appendChild(ctt);cc.appendChild(pre);
+  area.appendChild(cc);
+}
+
+function renderStep(s){
+  if(!curL)return;
+  var steps=ST[curL];
+  g('step-desc').textContent=steps[s]||'';
+  g('step-cnt').textContent=(s+1)+' / '+steps.length;
+  g('bp').disabled=(s===0);
+  g('bn').disabled=(s===steps.length-1);
+  var fns={s01:d01,s02:d02,s03:d03,s04:d04,s05:d05,s06:d06,s07:d07,s08:d08,s09:d09,s10:d10,s11:d11,s12:d12};
+  if(fns[curL])fns[curL](s);
+}
+
+// ---- S01 ----
+function d01(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var row=document.createElement('div');row.className='fr fcc';row.style.gap='0';
+
+  var nu=mkNode('User<br><small style="color:var(--muted);font-weight:400;font-size:10px">messages[]</small>',s>=0?'active':'');
+  nu.style.cssText='flex:1;max-width:130px';
+
+  function makeArr(id,active){
+    var w=document.createElement('div');w.style.cssText='flex:1;display:flex;align-items:center';
+    var al=document.createElement('div');al.className='arr-line'+(active?' go':'');al.id=id;
+    var p=document.createElement('div');p.className='pulse';al.appendChild(p);
+    var ah=document.createElement('div');ah.className='arr-head';
+    w.appendChild(al);w.appendChild(ah);return w;
+  }
+
+  var nl=mkNode('LLM<br><small style="color:var(--muted);font-weight:400;font-size:10px">推理引擎</small>',s>=1?(s>=5?'success':'active'):'');
+  nl.style.cssText='flex:1;max-width:130px';
+  var nt=mkNode('Tool<br><small style="color:var(--muted);font-weight:400;font-size:10px">执行层</small>',(s>=2&&s<=4)?'active':'');
+  nt.style.cssText='flex:1;max-width:130px';
+
+  row.appendChild(nu);row.appendChild(makeArr('a1',s>=1));row.appendChild(nl);row.appendChild(makeArr('a2',s>=2));row.appendChild(nt);
+  vi.appendChild(row);
+
+  if(s>=3){
+    var ret=document.createElement('div');
+    ret.style.cssText='display:flex;align-items:center;justify-content:center;margin-top:4px;gap:4px';
+    ret.innerHTML='<div style="width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-right:8px solid var(--blue)"></div><div style="width:200px;height:2px;background:linear-gradient(90deg,transparent,var(--blue),transparent)"></div>';
+    var rl=document.createElement('div');rl.style.cssText='font-size:10px;color:var(--muted);text-align:center';rl.textContent='tool_result 回流';
+    vi.appendChild(ret);vi.appendChild(rl);
+  }
+  if(s>=5){
+    var el2=document.createElement('div');el2.style.cssText='text-align:center;margin-top:6px';
+    el2.appendChild(mkBadge('end_turn 任务完成','bg'));vi.appendChild(el2);
+  }
+
+  var mw=document.createElement('div');mw.style.marginTop='12px';
+  var ml=document.createElement('div');ml.style.cssText='font-size:11px;color:var(--muted);margin-bottom:6px';ml.textContent='messages[]';
+  var mp=document.createElement('div');mp.className='msg-panel';
+  var msgs=[
+    {r:'user',t:'帮我分析 main.py 的结构'},
+    {r:'assistant',t:'tool_use: read_file("main.py")'},
+    {r:'tool_result',t:'def main(): ...(100行)'},
+    {r:'assistant',t:'tool_use: bash("grep def main.py")'},
+    {r:'tool_result',t:'找到 5 个函数定义'},
+    {r:'assistant',t:'分析完成：main.py 包含 5 个函数 [end_turn]'},
+  ];
+  msgs.slice(0,s+1).forEach(function(m,i){addMsg(mp,m.r,m.t,i===s);});
+  mw.appendChild(ml);mw.appendChild(mp);vi.appendChild(mw);
+}
+
+// ---- S02 ----
+function d02(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var col=document.createElement('div');col.className='fc';col.style.gap='12px';
+
+  var row=document.createElement('div');row.className='fr fcc';row.style.gap='0';
+  var nl=mkNode('LLM<br><small style="color:var(--muted);font-weight:400;font-size:10px">tool_use 输出</small>',s>=0?'active':'');
+  nl.style.width='140px';
+  var aw=document.createElement('div');aw.style.cssText='flex:1;display:flex;align-items:center';
+  var al=document.createElement('div');al.className='arr-line'+(s>=2?' go':'');
+  var p=document.createElement('div');p.className='pulse';al.appendChild(p);
+  var ah=document.createElement('div');ah.className='arr-head';
+  aw.appendChild(al);aw.appendChild(ah);
+  var nd=mkNode('dispatch()<br><small style="color:var(--muted);font-weight:400;font-size:10px">路由器</small>',s>=2?'active':'');
+  nd.style.width='120px';
+  row.appendChild(nl);row.appendChild(aw);row.appendChild(nd);
+  col.appendChild(row);
+
+  if(s>=1){
+    var inf=document.createElement('div');inf.style.marginTop='4px';
+    inf.appendChild(mkBadge('tool_use {name:"read_file", input:{path:"main.py"}}','bb'));
+    col.appendChild(inf);
+  }
+
+  var grid=document.createElement('div');grid.className='dg4';grid.style.marginTop='12px';
+  [['read_file','📄'],['write_file','✏️'],['bash','⚡'],['search','🔍']].forEach(function(t,i){
+    var isActive=i===0&&s>=2, isDone=i===0&&s>=3;
+    var n=mkNode(t[1]+'<br>'+t[0],isDone?'success':isActive?'active':'');
+    n.style.fontSize='12px';n.style.padding='8px';grid.appendChild(n);
+  });
+  col.appendChild(grid);
+
+  if(s>=4){
+    var res=document.createElement('div');res.style.marginTop='8px';
+    res.appendChild(mkBadge('tool_result: "def main(): ..." (100 行)','bg'));col.appendChild(res);
+  }
+  vi.appendChild(col);
+}
+
+// ---- S03 ----
+function d03(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var wrap=document.createElement('div');wrap.className='fr';wrap.style.cssText='align-items:flex-start;gap:16px';
+
+  var lc=document.createElement('div');lc.className='fc';lc.style.cssText='gap:8px;min-width:110px;align-items:center';
+  var ag=mkNode('Agent Loop','active');ag.style.fontSize='12px';
+  var rl=document.createElement('div');rl.style.cssText='font-size:11px;color:var(--muted)';rl.textContent='第 '+Math.min(s+1,6)+' / 6 轮';
+  lc.appendChild(ag);lc.appendChild(rl);
+
+  var rc=document.createElement('div');rc.className='fc f1';rc.style.gap='6px';
+  var lb=document.createElement('div');lb.style.cssText='font-size:11px;color:var(--muted)';lb.textContent='TodoManager 状态面板';
+  var pn=document.createElement('div');pn.className='todo-panel';
+  if(s===3)pn.style.borderColor='var(--yellow)';
+  var todos=[
+    {t:'分析需求文档',ss:['p','i','i','i','d','d']},
+    {t:'实现核心功能',ss:['p','p','p','p','p','i']},
+    {t:'编写单元测试',ss:['p','p','p','p','p','p']},
+  ];
+  var icons={p:'○',i:'▶',d:'✓'};
+  todos.forEach(function(td){
+    var st=td.ss[s]||'p';
+    var item=document.createElement('div');item.className='ti '+st;
+    var ic=document.createElement('span');ic.className='si';ic.textContent=icons[st];
+    var tx=document.createElement('span');tx.textContent=td.t;
+    item.appendChild(ic);item.appendChild(tx);pn.appendChild(item);
+  });
+  rc.appendChild(lb);rc.appendChild(pn);
+  if(s===3){
+    var ng=document.createElement('div');ng.className='badge by';ng.style.marginTop='4px';
+    ng.textContent='⚠️ nag: 超过 3 轮未更新 Todo，请及时更新！';rc.appendChild(ng);
+  }
+  wrap.appendChild(lc);wrap.appendChild(rc);vi.appendChild(wrap);
+}
+
+// ---- S04 ----
+function d04(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var showC=s>=1, cdone=s>=3, cgone=s>=4;
+  var wrap=document.createElement('div');wrap.className='fr';wrap.style.cssText='align-items:flex-start;gap:16px';
+
+  // Parent
+  var pc=document.createElement('div');pc.className='fc f1';pc.style.gap='6px';
+  var pl=document.createElement('div');pl.style.cssText='font-size:11px;color:var(--muted)';pl.textContent='父代理 (Parent)';
+  var pn=mkNode('Parent Agent',s>=0?'active':'');pn.style.fontSize='12px';
+  var pml=document.createElement('div');pml.style.cssText='font-size:11px;color:var(--muted)';pml.textContent='messages[]';
+  var pp=document.createElement('div');pp.className='msg-panel';pp.style.minHeight='70px';
+  if(s>=1)addMsg(pp,'user','帮我分析 src/ 目录结构',false);
+  if(s>=1)addMsg(pp,'assistant','tool_use: Task("分析 src/")',false);
+  if(s>=4){addMsg(pp,'tool_result','分析完成：共 12 个模块...',true);addMsg(pp,'assistant','已收到子代理报告 [end_turn]',false);}
+  pc.appendChild(pl);pc.appendChild(pn);pc.appendChild(pml);pc.appendChild(pp);
+
+  // Mid arrows
+  var mc=document.createElement('div');mc.className='fc';mc.style.cssText='gap:4px;justify-content:center;padding-top:50px;min-width:60px;align-items:center';
+  if(showC&&!cgone){
+    var sl=document.createElement('div');sl.style.cssText='font-size:10px;color:var(--muted)';sl.textContent='spawn';
+    var sw=document.createElement('div');sw.style.cssText='display:flex;align-items:center;gap:2px';
+    var sa=document.createElement('div');sa.className='arr-line go';sa.style.width='40px';
+    var sp=document.createElement('div');sp.className='pulse';sa.appendChild(sp);
+    var sh=document.createElement('div');sh.className='arr-head';
+    sw.appendChild(sa);sw.appendChild(sh);mc.appendChild(sl);mc.appendChild(sw);
+  }
+  if(cdone&&!cgone){
+    var rl2=document.createElement('div');rl2.style.cssText='font-size:10px;color:var(--green)';rl2.textContent='summary';
+    var rw=document.createElement('div');rw.style.cssText='display:flex;align-items:center;gap:2px';
+    var rah=document.createElement('div');rah.style.cssText='width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-right:8px solid var(--green)';
+    var ral=document.createElement('div');ral.style.cssText='width:40px;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent)';
+    rw.appendChild(rah);rw.appendChild(ral);mc.appendChild(rl2);mc.appendChild(rw);
+  }
+
+  // Child
+  var cc=document.createElement('div');cc.className='fc f1';cc.style.cssText='gap:6px;transition:opacity .5s;opacity:'+(showC&&!cgone?1:0);
+  var cl=document.createElement('div');cl.style.cssText='font-size:11px;color:var(--muted)';cl.textContent='子代理 (Child)';
+  var cn=mkNode('Child Agent',cdone?'success':'active');cn.style.fontSize='12px';
+  var cn2=document.createElement('div');cn2.style.cssText='font-size:11px;color:var(--yellow)';cn2.textContent='messages = []  ← 空白上下文';
+  var cp=document.createElement('div');cp.className='msg-panel';cp.style.minHeight='70px';
+  if(showC&&!cgone){
+    if(s>=2)addMsg(cp,'user','分析 src/ 目录结构',false);
+    if(s>=2)addMsg(cp,'assistant','tool_use: bash("ls src/")',false);
+    if(s>=3)addMsg(cp,'tool_result','agents/ core/ utils/ ...',false);
+    if(s>=3)addMsg(cp,'assistant','分析完成，共 12 模块 [end_turn]',true);
+  }
+  cc.appendChild(cl);cc.appendChild(cn);cc.appendChild(cn2);cc.appendChild(cp);
+
+  wrap.appendChild(pc);wrap.appendChild(mc);wrap.appendChild(cc);vi.appendChild(wrap);
+}
+
+// ---- S05 ----
+function d05(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var col=document.createElement('div');col.className='fc';col.style.gap='12px';
+
+  // System Prompt
+  var spw=document.createElement('div');
+  var spl=document.createElement('div');spl.style.cssText='font-size:11px;color:var(--muted);margin-bottom:6px';spl.textContent='System Prompt（Layer 1）';
+  var spn=mkNode('','');spn.style.cssText='text-align:left;font-size:12px;padding:10px';
+  var spb=document.createElement('div');spb.style.color='var(--muted)';spb.textContent='... 基础指令 ...';
+  var spt=document.createElement('div');spt.style.marginTop='6px';
+  [['pdf','处理PDF文件'],['git','Git操作助手'],['test','测试框架']].forEach(function(sk){
+    spt.appendChild(mkBadge(sk[0]+': '+sk[1],'bb'));spt.appendChild(document.createTextNode(' '));
+  });
+  spn.appendChild(spb);spn.appendChild(spt);spw.appendChild(spl);spw.appendChild(spn);col.appendChild(spw);
+
+  if(s>=1){
+    var tw=document.createElement('div');tw.className='fr';tw.style.gap='8px';
+    tw.appendChild(mkBadge('用户输入 /pdf','by'));
+    var ar=document.createElement('div');ar.style.cssText='font-size:16px;color:var(--blue)';ar.textContent='→';
+    tw.appendChild(ar);tw.appendChild(mkBadge('触发 skill 加载','bb'));col.appendChild(tw);
+  }
+
+  if(s>=2){
+    var iw=document.createElement('div');
+    var il=document.createElement('div');il.style.cssText='font-size:11px;color:var(--muted);margin-bottom:6px';il.textContent='tool_result 注入（Layer 2）';
+    var inode=mkNode('',s>=3?'success':'');inode.style.cssText='text-align:left;font-size:12px;padding:10px';
+    if(s>=3){inode.innerHTML='<div style="color:var(--green)">SKILL.md 已注入</div><div style="color:var(--muted);font-size:11px;margin-top:4px">## PDF 处理技能<br>1. 检测文件类型...<br>2. 提取文本内容...<br>3. 结构化输出...<br><em>（约 2000 token）</em></div>';}
+    else{inode.innerHTML='<div style="color:var(--muted)">正在读取 SKILL.md...</div>';}
+    iw.appendChild(il);iw.appendChild(inode);col.appendChild(iw);
+  }
+
+  var tv=[120,160,160,2160,2160][s]||120;
+  var pct=(tv/8192*100).toFixed(1);
+  var bCls=tv>6000?'danger':tv>3000?'warn':'';
+  var tkw=document.createElement('div');tkw.className='tk-wrap';
+  var tkl=document.createElement('div');tkl.className='tk-label';
+  var tka=document.createElement('span');tka.textContent='Token 消耗';
+  var tkb=document.createElement('span');tkb.textContent=tv+' / 8192';
+  tkl.appendChild(tka);tkl.appendChild(tkb);
+  var tbg=document.createElement('div');tbg.className='tk-bg';
+  var tf=document.createElement('div');tf.className='tk-fill '+bCls;tf.style.width=pct+'%';
+  tbg.appendChild(tf);tkw.appendChild(tkl);tkw.appendChild(tbg);col.appendChild(tkw);
+  vi.appendChild(col);
+}
+
+// ---- S06 ----
+function d06(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var col=document.createElement('div');col.className='fc';col.style.gap='10px';
+
+  var tv=[800,2800,1200,3600,200,200][s]||800;
+  var pct=(tv/4096*100).toFixed(1);
+  var bCls=tv>3500?'danger':tv>2500?'warn':'';
+  var tkw=document.createElement('div');tkw.className='tk-wrap';
+  var tkl=document.createElement('div');tkl.className='tk-label';
+  var tka=document.createElement('span');tka.textContent='Token 计量';
+  var tkb=document.createElement('span');tkb.textContent=tv+' / 4096';
+  tkl.appendChild(tka);tkl.appendChild(tkb);
+  var tbg=document.createElement('div');tbg.className='tk-bg';
+  var tf=document.createElement('div');tf.className='tk-fill '+bCls;tf.style.width=pct+'%';
+  tbg.appendChild(tf);tkw.appendChild(tkl);tkw.appendChild(tbg);col.appendChild(tkw);
+
+  var ml=document.createElement('div');ml.style.cssText='font-size:11px;color:var(--muted)';ml.textContent='messages[]';col.appendChild(ml);
+  var mp=document.createElement('div');mp.className='msg-panel';mp.style.maxHeight='200px';
+
+  if(s>=4){
+    addMsg(mp,'summary','之前对话的压缩摘要',true);
+    addMsg(mp,'user','任务 2 请求',false);
+  } else {
+    var msgs=[
+      {r:'user',t:'任务 1 请求',c:s>=1},
+      {r:'assistant',t:'tool_use: read_file',c:s>=1},
+      {r:'tool_result',t:'大文件内容...（1200 token）',c:s>=1},
+      {r:'assistant',t:'tool_use: bash',c:s>=1},
+      {r:'tool_result',t:'命令输出...（800 token）',c:s>=1},
+      {r:'user',t:'任务 2 请求',c:false},
+    ];
+    msgs.forEach(function(m){
+      var d=document.createElement('div');d.className='mi';
+      var rs=document.createElement('span');rs.className=m.r==='user'?'mr':m.r==='tool_result'?'ms':'mt';rs.textContent='['+m.r+'] ';
+      d.appendChild(rs);
+      if(m.c){var st=document.createElement('s');st.style.opacity='.4';st.textContent=m.t;d.appendChild(st);d.appendChild(document.createTextNode(' [已压缩]'));}
+      else d.appendChild(document.createTextNode(m.t));
+      mp.appendChild(d);
+    });
+  }
+  col.appendChild(mp);
+
+  var note=document.createElement('div');note.style.cssText='font-size:12px;color:var(--muted)';
+  note.textContent=['messages[] 正常累积，token 增长','L1 压缩：旧 tool_result 替换为占位符，释放约 2000 token','L1 压缩完成，token 从 2800 降至 1200','继续工作，token 再次增长','L2 压缩触发：token 超阈值，整体压缩为 2 条','L3 压缩：Agent 主动触发，段落结束时执行'][s]||'';
+  col.appendChild(note);vi.appendChild(col);
+}
+
+// ---- S07 ----
+function d07(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var aStatus=['pending','pending','inprogress','done','done'][s]||'pending';
+  var bBlocked=s<=1;
+  var bStatus=['pending','pending','pending','pending','available'][s]||'pending';
+
+  var col=document.createElement('div');col.className='fc';col.style.gap='12px';
+  var row=document.createElement('div');row.className='fr fcc';row.style.gap='24px';
+
+  // Task A
+  var ca=document.createElement('div');ca.className='fc';ca.style.cssText='align-items:center;gap:6px';
+  var af=document.createElement('div');af.style.cssText='font-size:10px;color:var(--muted)';af.textContent='📄 .tasks/task-a.json';
+  var an=mkNode('任务 A<br><small style="color:var(--muted);font-weight:400">'+aStatus+'</small>',aStatus==='inprogress'?'warn':aStatus==='done'?'success':'');
+  an.style.width='130px';ca.appendChild(af);ca.appendChild(an);
+
+  // Dep arrow
+  var dc=document.createElement('div');dc.className='fc';dc.style.cssText='align-items:center;gap:2px';
+  var dl=document.createElement('div');dl.style.cssText='font-size:10px;color:var(--muted)';dl.textContent='依赖';
+  var dr=document.createElement('div');dr.style.cssText='display:flex;align-items:center;gap:4px';
+  var dal=document.createElement('div');dal.className='arr-line'+(s<=3?' go':'');dal.style.width='50px';
+  dal.style.opacity=s<=3?'1':'0.2';
+  var dp=document.createElement('div');dp.className='pulse';dal.appendChild(dp);
+  var dah=document.createElement('div');dah.className='arr-head';
+  if(s>3)dah.style.borderLeftColor='var(--green)';
+  dr.appendChild(dal);dr.appendChild(dah);dc.appendChild(dl);dc.appendChild(dr);
+  if(s===3){var uk=document.createElement('div');uk.style.cssText='font-size:10px;color:var(--green)';uk.textContent='✓ 解锁';dc.appendChild(uk);}
+
+  // Task B
+  var cb=document.createElement('div');cb.className='fc';cb.style.cssText='align-items:center;gap:6px';
+  var bf=document.createElement('div');bf.style.cssText='font-size:10px;color:var(--muted)';bf.textContent='📄 .tasks/task-b.json';
+  var bn=mkNode('任务 B<br><small style="color:var(--muted);font-weight:400">'+(bBlocked?'blocked':bStatus)+'</small>',bStatus==='available'?'active':'');
+  bn.style.width='130px';if(bBlocked)bn.style.opacity='.5';
+  cb.appendChild(bf);cb.appendChild(bn);
+
+  row.appendChild(ca);row.appendChild(dc);row.appendChild(cb);col.appendChild(row);
+
+  var prev=document.createElement('div');prev.className='msg-panel';prev.style.fontSize='11px';
+  prev.innerHTML='<div style="color:var(--muted)">{</div><div style="color:var(--muted);padding-left:12px">"id": <span style="color:var(--green)">"task-b"</span>,</div><div style="color:var(--muted);padding-left:12px">"deps": [<span style="color:var(--green)">"task-a"</span>],</div><div style="color:var(--muted);padding-left:12px">"status": <span style="color:var(--blue)">"'+(bBlocked?'blocked':bStatus)+'"</span></div><div style="color:var(--muted)">}</div>';
+  col.appendChild(prev);vi.appendChild(col);
+}
+
+// ---- S08 ----
+function d08(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var col=document.createElement('div');col.className='fc';col.style.gap='8px';
+
+  function mkTrack(label,blocks){
+    var tr=document.createElement('div');tr.className='tt';
+    var tl=document.createElement('div');tl.className='tl';tl.textContent=label;
+    var tbg=document.createElement('div');tbg.className='tbg';
+    blocks.forEach(function(b){
+      var blk=document.createElement('div');blk.className='tb '+b.cls;
+      blk.style.left=b.left;blk.style.width=b.w;blk.textContent=b.t;tbg.appendChild(blk);
+    });
+    tr.appendChild(tl);tr.appendChild(tbg);return tr;
+  }
+
+  var mblks=[];
+  if(s>=0)mblks.push({cls:'main',left:'0%',w:'35%',t:'主工作'});
+  if(s>=2)mblks.push({cls:'main',left:'42%',w:'35%',t:'继续工作'});
+  if(s>=4)mblks.push({cls:'ntf',left:'80%',w:'18%',t:'处理通知'});
+  col.appendChild(mkTrack('主线程',mblks));
+
+  var sn=document.createElement('div');sn.style.cssText='padding-left:72px;font-size:10px;color:var(--yellow)';
+  sn.textContent=s>=1?'↓ spawn(run_tests) 非阻塞':'';col.appendChild(sn);
+
+  var bblks=[];
+  if(s>=1)bblks.push({cls:'bgb',left:'38%',w:'40%',t:'运行测试'});
+  if(s>=4)bblks.push({cls:'ntf',left:'80%',w:'18%',t:'完成'});
+  col.appendChild(mkTrack('后台线程',bblks));
+
+  if(s>=3){
+    var nf=document.createElement('div');nf.className='fr';nf.style.cssText='justify-content:flex-end;margin-top:4px';
+    nf.appendChild(mkBadge('📨 通知：run_tests 完成，passed=42, failed=0','bg'));col.appendChild(nf);
+  }
+
+  var nt=document.createElement('div');nt.style.cssText='font-size:11px;color:var(--muted)';
+  nt.textContent=['主线程开始工作，顺序执行','spawn() 启动后台任务（非阻塞），主线程立即返回','主线程与后台任务并行运行，互不阻塞','后台任务完成，生成通知写入通知队列','主线程收到通知，处理测试结果'][s]||'';
+  col.appendChild(nt);vi.appendChild(col);
+}
+
+// ---- S09 ----
+function d09(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var sts=[
+    {lead:'idle',alice:'idle',bob:'idle'},
+    {lead:'active',alice:'idle',bob:'idle'},
+    {lead:'idle',alice:'active',bob:'idle'},
+    {lead:'idle',alice:'idle',bob:'active'},
+    {lead:'idle',alice:'active',bob:'idle'},
+  ];
+  var st=sts[s]||sts[0];
+
+  var col=document.createElement('div');col.className='fc';col.style.gap='12px';
+  var row=document.createElement('div');row.className='fr fcc';row.style.gap='12px';
+
+  function agBlock(name,role,isActive){
+    var b=document.createElement('div');b.className='fc';b.style.cssText='align-items:center;gap:6px';
+    var n=mkNode(name+'<br><small style="color:var(--muted);font-weight:400;font-size:10px">'+role+'</small>',isActive?'active':'');
+    n.style.width='90px';n.style.fontSize='12px';b.appendChild(n);return b;
+  }
+
+  row.appendChild(agBlock('Lead','协调者',st.lead==='active'));
+  row.appendChild(agBlock('Alice','执行者',st.alice==='active'));
+
+  var mb=document.createElement('div');mb.className='fc';mb.style.cssText='align-items:center;gap:4px';
+  var mbl=document.createElement('div');mbl.style.cssText='font-size:10px;color:var(--muted)';mbl.textContent='JSONL 邮箱';
+  var ma=mkNode('alice.jsonl',s>=4?'success':'');ma.style.cssText='width:100px;font-size:11px;background:#010409';
+  var mb2=mkNode('bob.jsonl',s>=3?'active':'');mb2.style.cssText='width:100px;font-size:11px;background:#010409';
+  mb.appendChild(mbl);mb.appendChild(ma);mb.appendChild(mb2);
+
+  row.appendChild(mb);
+  row.appendChild(agBlock('Bob','执行者',st.bob==='active'));
+  col.appendChild(row);
+
+  var ml=document.createElement('div');ml.className='msg-panel';ml.style.fontSize='11px';
+  var mails=[
+    [],
+    ['[Lead→alice.jsonl] {type:"task_assign", task:"分析日志"}'],
+    ['[Lead→alice.jsonl] {type:"task_assign", task:"分析日志"}','[Alice→bob.jsonl] {type:"collab_request", subtask:"提取错误"}'],
+    ['[Lead→alice.jsonl] ...','[Alice→bob.jsonl] ...','[Bob] 读取 bob.jsonl，开始执行子任务'],
+    ['[Lead→alice.jsonl] ...','[Alice→bob.jsonl] ...','[Bob] 执行完成','[Bob→alice.jsonl] {type:"result", data:"错误报告"}'],
+  ];
+  (mails[s]||[]).forEach(function(m){var d=document.createElement('div');d.className='mi';d.textContent=m;ml.appendChild(d);});
+  col.appendChild(ml);
+
+  var cr=document.createElement('div');cr.className='fr';cr.style.gap='8px';
+  ['lead','alice','bob'].forEach(function(name){cr.appendChild(mkBadge(name+': '+st[name],st[name]==='active'?'bb':'bg'));});
+  col.appendChild(cr);vi.appendChild(col);
+}
+
+// ---- S10 ----
+function d10(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var sdSt=['pending','pending','pending','approved','approved'][s]||'pending';
+  var plSt=['draft','draft','draft','draft','approved'][s]||'draft';
+
+  var col=document.createElement('div');col.className='fc';col.style.gap='16px';
+
+  function fsmNode(t,isActive,isOk){
+    var n=document.createElement('div');n.className='fsm-n'+(isOk?' ok':isActive?' active':'');n.textContent=t;return n;
+  }
+  function fsmArrow(t){var n=document.createElement('div');n.className='badge';n.style.fontSize='16px';n.style.color='var(--muted)';n.textContent=t;return n;}
+
+  // Shutdown FSM
+  var sdw=document.createElement('div');
+  var sdl=document.createElement('div');sdl.style.cssText='font-size:11px;color:var(--muted);margin-bottom:8px';sdl.textContent='Shutdown FSM';
+  var sdf=document.createElement('div');sdf.className='fsm-wrap';
+  sdf.appendChild(fsmNode('pending',sdSt==='pending',false));
+  sdf.appendChild(fsmArrow('→'));
+  sdf.appendChild(fsmNode('approved',sdSt==='approved',sdSt==='approved'));
+  sdf.appendChild(fsmArrow('/'));
+  sdf.appendChild(fsmNode('rejected',sdSt==='rejected',false));
+  sdw.appendChild(sdl);sdw.appendChild(sdf);
+  if(s>=1){var ri=document.createElement('div');ri.style.cssText='font-size:11px;color:var(--muted);margin-top:6px';ri.innerHTML='request_id: <span style="color:var(--blue)">sd-001</span>';sdw.appendChild(ri);}
+  col.appendChild(sdw);
+
+  // Plan FSM
+  var plw=document.createElement('div');
+  var pll=document.createElement('div');pll.style.cssText='font-size:11px;color:var(--muted);margin-bottom:8px';pll.textContent='Plan Approval FSM';
+  var plf=document.createElement('div');plf.className='fsm-wrap';
+  plf.appendChild(fsmNode('draft',plSt==='draft',false));
+  plf.appendChild(fsmArrow('→'));
+  plf.appendChild(fsmNode('submitted',plSt==='submitted',false));
+  plf.appendChild(fsmArrow('→'));
+  plf.appendChild(fsmNode('approved',plSt==='approved',plSt==='approved'));
+  plw.appendChild(pll);plw.appendChild(plf);col.appendChild(plw);
+
+  var lp=document.createElement('div');lp.className='msg-panel';lp.style.fontSize='11px';
+  var logs=[
+    ['[初始化] Shutdown FSM 状态：pending'],
+    ['[shutdown_request] {request_id: "sd-001", reason: "任务完成"}'],
+    ['[shutdown_request] 发送成功','[lead] 收到请求，进入决策...'],
+    ['[shutdown_approved] request_id: "sd-001" → approved','[FSM] pending → approved'],
+    ['[shutdown FSM] approved','[plan FSM] submitted → approved','[plan] 所有子计划已批准'],
+  ];
+  (logs[s]||[]).forEach(function(l){var d=document.createElement('div');d.className='mi';d.textContent=l;lp.appendChild(d);});
+  col.appendChild(lp);vi.appendChild(col);
+}
+
+// ---- S11 ----
+function d11(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var phase=s<=1?'IDLE':s===2?'CLAIM':'WORK';
+  var done=s>=4;
+
+  var wrap=document.createElement('div');wrap.className='fr';wrap.style.cssText='align-items:flex-start;gap:16px';
+
+  var ac=document.createElement('div');ac.className='fc';ac.style.cssText='align-items:center;gap:8px;min-width:130px';
+  var an=mkNode('Autonomous<br>Agent<br>',phase!=='IDLE'?'active':'');an.style.width='120px';
+  var pb=mkBadge(phase,phase==='IDLE'?'by':phase==='CLAIM'?'bb':'bg');pb.style.marginTop='4px';an.appendChild(pb);
+  ac.appendChild(an);
+  if(phase==='IDLE'){var sn=document.createElement('div');sn.style.cssText='font-size:10px;color:var(--muted)';sn.textContent='⏱ 每 5s 扫描看板...';ac.appendChild(sn);}
+  if(phase==='WORK'){var wn=document.createElement('div');wn.style.cssText='font-size:10px;color:var(--green)';wn.textContent='▶ 执行 t-001';ac.appendChild(wn);}
+  if(done)ac.appendChild(mkBadge('✓ 完成','bg'));
+
+  var kc=document.createElement('div');kc.className='fc f1';kc.style.gap='6px';
+  var kl=document.createElement('div');kl.style.cssText='font-size:11px;color:var(--muted)';kl.textContent='任务看板（kanban）';
+  kc.appendChild(kl);
+  [{id:'t-001',desc:'分析日志',claimed:s>=2},{id:'t-002',desc:'生成报告',claimed:false},{id:'t-003',desc:'部署应用',claimed:false}].forEach(function(t){
+    var isDone=t.id==='t-001'&&done,isClaimed=t.claimed&&!isDone;
+    var item=document.createElement('div');item.className='ti '+(isDone?'d':isClaimed?'i':'p');item.style.marginBottom='4px';
+    var ic=document.createElement('span');ic.className='si';ic.textContent=isDone?'✓':isClaimed?'▶':'○';
+    var ids=document.createElement('span');ids.style.cssText='font-family:monospace;font-size:11px;color:var(--muted)';ids.textContent=t.id;
+    var ds=document.createElement('span');ds.textContent=t.desc;
+    item.appendChild(ic);item.appendChild(ids);item.appendChild(ds);
+    if(isClaimed)item.appendChild(mkBadge('认领中','by'));
+    if(isDone)item.appendChild(mkBadge('完成','bg'));
+    kc.appendChild(item);
+  });
+
+  wrap.appendChild(ac);wrap.appendChild(kc);vi.appendChild(wrap);
+}
+
+// ---- S12 ----
+function d12(s){
+  var vi=g('viz-inner');vi.innerHTML='';
+  var bound=s>=2, exec=s>=3, done=s>=4;
+
+  var col=document.createElement('div');col.className='fc';col.style.gap='12px';
+  var tc=document.createElement('div');tc.className='two-col';
+
+  // Control plane
+  var ctrl=document.createElement('div');ctrl.className='fc';ctrl.style.gap='6px';
+  var cll=document.createElement('div');cll.style.cssText='font-size:11px;color:var(--muted)';cll.textContent='控制面 (.tasks/)';
+  var cst=done?'complete':exec?'executing':'pending';
+  var cn=mkNode('📄 task-001.json<br><small style="color:var(--muted);font-weight:400">'+cst+'</small>',done?'success':exec?'warn':'');
+  ctrl.appendChild(cll);ctrl.appendChild(cn);
+  if(bound){var bd=document.createElement('div');bd.style.cssText='font-size:10px;color:var(--blue);text-align:center';bd.textContent='↕ 绑定';ctrl.appendChild(bd);}
+
+  // Exec plane
+  var ex=document.createElement('div');ex.className='fc';ex.style.gap='6px';
+  var ell=document.createElement('div');ell.style.cssText='font-size:11px;color:var(--muted)';ell.textContent='执行面 (.worktrees/)';
+  var est=bound?(exec?'执行中':(done?'已归档':'已创建')):'未创建';
+  var en=mkNode('🌿 task-001/<br><small style="color:var(--muted);font-weight:400">'+est+'</small>',exec&&!done?'active':'');
+  ex.appendChild(ell);ex.appendChild(en);
+
+  tc.appendChild(ctrl);tc.appendChild(ex);col.appendChild(tc);
+
+  var evl=document.createElement('div');evl.style.cssText='font-size:11px;color:var(--muted)';evl.textContent='events.jsonl';col.appendChild(evl);
+  var evs=document.createElement('div');evs.className='ev-stream';
+
+  var evLists=[
+    ['ts:001 task_created task-001'],
+    ['ts:001 task_created task-001','ts:002 worktree_add .worktrees/task-001'],
+    ['ts:001 task_created task-001','ts:002 worktree_add .worktrees/task-001','ts:003 worktree_bound task-001 to .worktrees/task-001'],
+    ['ts:001 task_created task-001','ts:002 worktree_add .worktrees/task-001','ts:003 worktree_bound task-001 to .worktrees/task-001','ts:004 task_executing task-001 in .worktrees/task-001'],
+    ['ts:001 task_created task-001','ts:002 worktree_add .worktrees/task-001','ts:003 worktree_bound task-001 to .worktrees/task-001','ts:004 task_executing task-001 in .worktrees/task-001','ts:005 task_complete task-001 worktree merged and archived'],
+  ];
+  (evLists[s]||[]).forEach(function(e,i){
+    var parts=e.split(' ');
+    var d=document.createElement('div');d.className='ev';
+    var ts=document.createElement('span');ts.className='ev-ts';ts.textContent=parts[0];
+    var tp=document.createElement('span');tp.className='ev-tp';tp.textContent=parts[1];
+    var rs=document.createElement('span');rs.style.color='var(--muted)';rs.textContent=parts.slice(2).join(' ');
+    d.appendChild(ts);d.appendChild(tp);d.appendChild(rs);
+    if(i===(evLists[s]||[]).length-1)d.style.animation='fi .3s';
+    evs.appendChild(d);
+  });
+  col.appendChild(evs);vi.appendChild(col);
+}
+
+// ---- Controls ----
+g('bn').addEventListener('click',function(){
+  if(!curL)return;
+  if(curS<ST[curL].length-1){curS++;renderStep(curS);}
+});
+g('bp').addEventListener('click',function(){
+  if(!curL)return;
+  if(curS>0){curS--;renderStep(curS);}
+});
+g('bz').addEventListener('click',function(){
+  if(!curL)return;
+  if(autoT){clearInterval(autoT);autoT=null;g('ba').textContent='自动播放';}
+  curS=0;renderStep(0);
+});
+g('ba').addEventListener('click',function(){
+  if(!curL)return;
+  if(autoT){clearInterval(autoT);autoT=null;g('ba').textContent='自动播放';return;}
+  g('ba').textContent='停止';
+  autoT=setInterval(function(){
+    if(curS<ST[curL].length-1){curS++;renderStep(curS);}
+    else{clearInterval(autoT);autoT=null;g('ba').textContent='自动播放';}
+  },1800);
+});
+
+renderNav();
+selectL('s01');
+</script>
+</body>
+</html>
